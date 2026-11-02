@@ -131,7 +131,7 @@ var items: Dictionary = {
 	"silver_amulet": {
 		"id": "silver_amulet",
 		"name": "Silver Amulet",
-		"type": "armour",
+		"type": "accessory",
 		"slot": "amulet",
 		"weight": 0.1,
 		"value": 120,
@@ -236,7 +236,7 @@ var items: Dictionary = {
 	"golden_ring": {
 		"id": "golden_ring",
 		"name": "Golden Ring",
-		"type": "armour",
+		"type": "accessory",
 		"slot": "ring",
 		"weight": 0.1,
 		"value": 300,
@@ -245,7 +245,7 @@ var items: Dictionary = {
 	"iron_ring": {
 		"id": "iron_ring",
 		"name": "Iron Ring",
-		"type": "armour",
+		"type": "accessory",
 		"slot": "ring",
 		"weight": 0.1,
 		"value": 10,
@@ -309,7 +309,9 @@ var items: Dictionary = {
 		"slot": "",
 		"weight": 0.5,
 		"value": 15,
-		"desc": "The hurty hurty fixy potion. Restores 20% health."
+		"desc": "The hurty hurty fixy potion. Restores 20% health.",
+		"use": "consume",
+		"effects": {"heal_percent": 20}
 	},
 	"stamina_potion": {
 		"id": "stamina_potion",

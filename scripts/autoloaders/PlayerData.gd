@@ -109,7 +109,9 @@ func _ready() -> void:
 	#hotbar[5] = "blink"
 	learn_ability("focus")
 	hotbar[6] = "focus"
-	equipped_items["slot_right_weapon"] = ItemDB.get_item("long_bow")
+	var bow: Dictionary = ItemDB.get_item("long_bow")
+	add_item(bow)
+	equipped_items["slot_right_weapon"] = bow
 	ap_max = 3
 	add_quest({
 		"id": "imp_in_attic",
@@ -147,6 +149,11 @@ func _ready() -> void:
 			"The baker's cellar was overrun. You took too long — he hired someone else and made his feelings very clear."
 		]
 	})
+	
+	for item_id: String in ["iron_sword", "iron_dagger", "short_bow", "iron_shield", "iron_helmet",
+			"leather_vest", "golden_ring", "silver_amulet", "health_potion", "health_potion",
+			"health_potion", "stamina_potion", "iron_ore", "wood", "old_coin", "strange_key"]:
+		add_item(ItemDB.get_item(item_id))
 
 func set_flag(flag_name: String) -> void:
 	flags[flag_name] = true
@@ -300,6 +307,33 @@ func get_total_weight() -> float:
 	for item in inventory:
 		total += item.get("weight", 0)
 	return total
+
+# Uses an item from the inventory. Returns true if it did something, so the screen can react.
+# Anything with a slot will equip once the equipment side exists. "read" is for scrolls/books later.
+func use_item(item: Dictionary) -> bool:
+	if item.get("slot", "") != "":
+		return false
+	match item.get("use", ""):
+		"consume":
+			_apply_effects(item.get("effects", {}))
+			remove_item(item)
+			return true
+	return false
+
+# Each key is one effect, so an item can have several.
+func _apply_effects(effects: Dictionary) -> void:
+	if effects.has("heal_percent"):
+		heal(ceili(max_hp * effects["heal_percent"] / 100.0))
+	if effects.has("heal"):
+		heal(effects["heal"])
+
+# is_same checks it's the very same item, not just one that looks identical. With == two Iron
+# Rings count as equal, so equipping one would mark both as equipped.
+func is_equipped(item: Dictionary) -> bool:
+	for equipped: Dictionary in equipped_items.values():
+		if is_same(equipped, item):
+			return true
+	return false
 
 # ============================================================
 # FUNCTIONS - JOURNAL
