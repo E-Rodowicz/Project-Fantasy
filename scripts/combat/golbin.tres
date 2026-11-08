@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1_y0k34")
-character_name = "golbin"
+character_name = "goblin"
 override_hp = true
 custom_hp = 20
 base_damage_min = 1
