@@ -22,7 +22,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_confirmed() -> void:
 	match choice_list.current_index:
-		0: get_tree().change_scene_to_file("res://scenes/levels/intro_cutscene.tscn")
+		0: get_tree().change_scene_to_file("res://scenes/levels/test_area.tscn")
 		1: pass
 		2: pass
 		3: get_tree().quit()

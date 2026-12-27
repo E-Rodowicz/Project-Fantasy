@@ -33,6 +33,8 @@ const POP_PER_TIER: float = 3.0
 var _next_slot: Dictionary = {}
 # Spot -> the damage number currently on screen there.
 var _active_damage: Dictionary = {}
+# Running nudge/dodge tweens. Target instance ID -> {"tween": Tween, "home": Vector2}
+var _reactions: Dictionary = {}
 var _screen_flash: ColorRect = null
 var _trauma: float = 0.0
 
@@ -92,15 +94,35 @@ func spawn_blood(parent: Node, at_pos: Vector2) -> void:
 	parent.add_child(blood)
 	blood.global_position = at_pos
 
+# Kills the target's running nudge or dodge and puts it back where that animation started. Returns
+# the resting position. Without this, a second reaction would save a mid-animation position as home,
+# and the target would drift off the grid.
+func settle_reaction(target: Node) -> Vector2:
+	var id: int = target.get_instance_id()
+	if _reactions.has(id):
+		var tween: Tween = _reactions[id]["tween"]
+		# is_valid() is false once a tween has finished or been killed.
+		if tween.is_valid():
+			tween.kill()
+			target.global_position = _reactions[id]["home"]
+		_reactions.erase(id)
+	return target.global_position
+
+# Creates a movement tween for a reaction and remembers where the target has to end up.
+func _start_reaction(target: Node, home: Vector2) -> Tween:
+	for id: int in _reactions.keys():
+		if not _reactions[id]["tween"].is_valid():
+			_reactions.erase(id)
+	var tween: Tween = target.create_tween()
+	_reactions[target.get_instance_id()] = {"tween": tween, "home": home}
+	return tween
+
 func play_hit_reaction(target: Node, from_pos: Vector2, do_nudge: bool = true) -> void:
 	if not is_instance_valid(target) or target.is_queued_for_deletion():
 		return
 	var sprite: CanvasItem = get_sprite(target)
 	if sprite == null:
 		return
-
-	var original_pos: Vector2 = target.global_position
-	var dir: Vector2 = (target.global_position - from_pos).normalized()
 
 	var shader_mat: ShaderMaterial = ShaderMaterial.new()
 	shader_mat.shader = HIT_FLASH_SHADER
@@ -117,7 +139,9 @@ func play_hit_reaction(target: Node, from_pos: Vector2, do_nudge: bool = true) -
 	flash_tween.tween_method(flash_set, 1.0, 0.0, 0.05)
 
 	if do_nudge:
-		var nudge_tween: Tween = target.create_tween()
+		var original_pos: Vector2 = settle_reaction(target)
+		var dir: Vector2 = (original_pos - from_pos).normalized()
+		var nudge_tween: Tween = _start_reaction(target, original_pos)
 		nudge_tween.tween_property(target, "global_position", original_pos + dir * 2.0, 0.05)
 		nudge_tween.tween_property(target, "global_position", original_pos, 0.1)
 
@@ -129,8 +153,8 @@ func play_dodge_reaction(target: Node, from_pos: Vector2) -> void:
 	if not is_instance_valid(target) or target.is_queued_for_deletion():
 		return
 
-	var original_pos: Vector2 = target.global_position
-	var dir: Vector2 = (target.global_position - from_pos).normalized()
+	var original_pos: Vector2 = settle_reaction(target)
+	var dir: Vector2 = (original_pos - from_pos).normalized()
 	if dir == Vector2.ZERO:
 		dir = Vector2.RIGHT
 
@@ -138,10 +162,9 @@ func play_dodge_reaction(target: Node, from_pos: Vector2) -> void:
 	var side: float = 1.0 if randf() < 0.5 else -1.0
 	var dodge_offset: Vector2 = Vector2(-dir.y, dir.x) * 3.0 * side
 
-	var dodge_tween: Tween = target.create_tween()
+	var dodge_tween: Tween = _start_reaction(target, original_pos)
 	dodge_tween.tween_property(target, "global_position", original_pos + dodge_offset, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	dodge_tween.tween_property(target, "global_position", original_pos, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	await dodge_tween.finished
 	
 # Spawns a one-shot effect and returns it, so callers can time against its length.
 func spawn_effect(scene: PackedScene, parent: Node, at_pos: Vector2, rot: float = 0.0) -> AnimatedSprite2D:

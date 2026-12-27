@@ -769,6 +769,7 @@ func _execute_ability() -> void:
 		if target != null:
 			_engage_if_needed(target)
 	
+	CombatEffects.settle_reaction(combatant)
 	ability_instance.attacker_position = combatant.global_position
 	ability_instance.caster = combatant
 	ability_instance.attack_direction = ability_direction
@@ -1351,7 +1352,9 @@ func _execute_attack() -> void:
 	animating = true
 	await _try_attack(target)
 
-	if combatant.is_in_group("player") and PlayerData.is_dual_wielding():
+	# The first hit may have killed the target, so only swing the off-hand at something still alive.
+	var target_alive: bool = is_instance_valid(target) and not target.is_queued_for_deletion()
+	if target_alive and combatant.is_in_group("player") and PlayerData.is_dual_wielding():
 		is_offhand_attack = true
 		await _try_attack(target)
 		is_offhand_attack = false
@@ -1771,9 +1774,9 @@ func _find_best_move(target_tile: Vector2i) -> Vector2i:
 			best_tile = tile
 			best_cost = reachable[tile]
 			
-		if best_tile != player_tile:
-			return best_tile
-			
+	if best_tile != player_tile:
+		return best_tile
+		
 	# If ye can't reach the target, finds a real path using a huge amount of fake MP to get the
 	# full route around the walls/obsticles.
 	var blocked := _combatant_tiles()
@@ -1782,7 +1785,7 @@ func _find_best_move(target_tile: Vector2i) -> Vector2i:
 	var path := overlay.find_path(player_tile, target_tile, world_layer, blocked, search_budget)
 				
 	if path.is_empty():
-		return player_tile
+		return _find_closest_blocked_move(target_tile, search_budget)
 		
 	# Walks along the path as far as real MP allows.
 	var furthest: Vector2i = player_tile
@@ -1791,6 +1794,33 @@ func _find_best_move(target_tile: Vector2i) -> Vector2i:
 			furthest = tile
 			
 	return furthest
+
+# Used when other combatants block every route to the target. Measures distances as if only walls
+# existed, then picks the free tile that gets closest, so enemies queue up instead of freezing.
+func _find_closest_blocked_move(target_tile: Vector2i, search_budget: int) -> Vector2i:
+	var path: Array = overlay.find_path(player_tile, target_tile, world_layer, [], search_budget)
+	# Still no path means it's actually walled off, so stay put.
+	if path.is_empty():
+		return player_tile
+		
+	# Flood fills outwards from the target. Tile -> cost to get from there to the target.
+	var current_distance: int = overlay.path_mp_cost(path)
+	var distances: Dictionary = overlay.calculate_reachable(target_tile, current_distance, world_layer)
+	
+	var best_tile: Vector2i = player_tile
+	var best_distance: int = current_distance
+	for tile: Vector2i in reachable:
+		if not distances.has(tile):
+			continue
+		var distance: int = distances[tile]
+		# Only moves if it gets closer. On a tie, takes the tile that costs less MP.
+		var is_closer: bool = distance < best_distance
+		var is_cheaper: bool = distance == best_distance and best_tile != player_tile and reachable[tile] < reachable[best_tile]
+		if is_closer or is_cheaper:
+			best_tile = tile
+			best_distance = distance
+			
+	return best_tile
 
 func _get_adjacent_tiles(tile: Vector2i) -> Array:
 	var tiles: Array = []
@@ -1817,6 +1847,8 @@ func _tile_distance(a: Vector2i, b: Vector2i) -> float:
 	return mn * 3.0 + (mx - mn) * 2.0
 
 func _animate_movement(path: Array) -> void:
+	# Finishes any leftover dodge first, so it can't pull the combatant back mid-move.
+	CombatEffects.settle_reaction(combatant)
 	var sprite: CanvasItem = CombatEffects.get_sprite(combatant)
 
 	for i in range(1, path.size()):
